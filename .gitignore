@@ -1,0 +1,22 @@
+# Rust
+server/target/
+
+# Node
+client/node_modules/
+client/dist/
+client/.vite/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.suo
+*.user
