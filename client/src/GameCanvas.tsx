@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useTable, useReducer, useSpacetimeDB } from 'spacetimedb/react'
 import { tables, reducers } from './module_bindings'
 import type { MapTile, Player, PlayerPath, Position } from './module_bindings/types'
+import { spriteUrl } from './CharacterSelect'
 
 const TILE_SIZE = 48
 const MAP_W = 20
@@ -66,6 +67,7 @@ function drawSprite(
   dir: number,
   frame: number,
   isMe: boolean,
+  name: string,
 ) {
   const dx = x * TILE_SIZE
   const dy = y * TILE_SIZE
@@ -84,6 +86,17 @@ function drawSprite(
     ctx.arc(dx + TILE_SIZE / 2, dy + TILE_SIZE / 2, TILE_SIZE * 0.38, 0, Math.PI * 2)
     ctx.fillStyle = isMe ? '#f5c518' : '#4a90e2'
     ctx.fill()
+  }
+
+  // Name label above sprite
+  if (name) {
+    ctx.font = 'bold 10px monospace'
+    ctx.textAlign = 'center'
+    ctx.shadowColor = 'rgba(0,0,0,0.9)'
+    ctx.shadowBlur = 3
+    ctx.fillStyle = isMe ? '#f5c518' : '#e0e8ff'
+    ctx.fillText(name, dx + TILE_SIZE / 2, dy - 5)
+    ctx.shadowBlur = 0
   }
 }
 
@@ -140,13 +153,8 @@ export default function GameCanvas() {
   // Full-path animations keyed by identity hex string
   const pathAnimMap = useRef<Map<string, PathAnim>>(new Map())
 
-  // Sprite sheet
-  const spriteRef = useRef<HTMLImageElement | null>(null)
-  useEffect(() => {
-    const img = new Image()
-    img.src = '/player.png'
-    img.onload = () => { spriteRef.current = img }
-  }, [])
+  // Per-player sprite image cache: spritePath → HTMLImageElement (null while loading)
+  const spriteCacheRef = useRef<Map<string, HTMLImageElement | null>>(new Map())
 
   // Per-player facing direction + previous position (for delta detection)
   const playerStateMap = useRef<Map<string, PlayerState>>(new Map())
@@ -251,7 +259,21 @@ export default function GameCanvas() {
         const isMoving = pathAnimMap.current.has(hex)
         const frame = isMoving ? Math.floor(now / 100) % 3 : 1
 
-        drawSprite(ctx, spriteRef.current, pos.x, pos.y, dir, frame, isMe)
+        // Resolve per-player sprite from cache, loading on first encounter
+        const cache = spriteCacheRef.current
+        const spritePath = player.sprite
+        let sprite: HTMLImageElement | null = null
+        if (spritePath) {
+          if (!cache.has(spritePath)) {
+            cache.set(spritePath, null) // sentinel while loading
+            const img = new Image()
+            img.src = spriteUrl(spritePath)
+            img.onload = () => { cache.set(spritePath, img) }
+          }
+          sprite = cache.get(spritePath) ?? null
+        }
+
+        drawSprite(ctx, sprite, pos.x, pos.y, dir, frame, isMe, player.name)
       }
     }
 

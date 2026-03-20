@@ -7,6 +7,8 @@ import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
 import MovePlayerToReducer from "../move_player_to_reducer";
+import SetPlayerProfileReducer from "../set_player_profile_reducer";
 
 export type MovePlayerToParams = __Infer<typeof MovePlayerToReducer>;
+export type SetPlayerProfileParams = __Infer<typeof SetPlayerProfileReducer>;
 
