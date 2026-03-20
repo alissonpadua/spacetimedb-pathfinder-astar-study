@@ -10,6 +10,14 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const ChatMessage = __t.object("ChatMessage", {
+  id: __t.u64(),
+  senderId: __t.identity(),
+  text: __t.string(),
+  sentAt: __t.timestamp(),
+});
+export type ChatMessage = __Infer<typeof ChatMessage>;
+
 export const MapConfig = __t.object("MapConfig", {
   id: __t.u32(),
   width: __t.u32(),

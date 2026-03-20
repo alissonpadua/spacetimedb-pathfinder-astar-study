@@ -35,11 +35,13 @@ import {
 
 // Import all reducer arg schemas
 import MovePlayerToReducer from "./move_player_to_reducer";
+import SendChatReducer from "./send_chat_reducer";
 import SetPlayerProfileReducer from "./set_player_profile_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
+import ChatMessageRow from "./chat_message_table";
 import MapConfigRow from "./map_config_table";
 import MapTileRow from "./map_tile_table";
 import PlayerRow from "./player_table";
@@ -49,6 +51,17 @@ import PlayerPathRow from "./player_path_table";
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  chat_message: __table({
+    name: 'chat_message',
+    indexes: [
+      { accessor: 'id', name: 'chat_message_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'chat_message_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, ChatMessageRow),
   map_config: __table({
     name: 'map_config',
     indexes: [
@@ -98,6 +111,7 @@ const tablesSchema = __schema({
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("move_player_to", MovePlayerToReducer),
+  __reducerSchema("send_chat", SendChatReducer),
   __reducerSchema("set_player_profile", SetPlayerProfileReducer),
 );
 
