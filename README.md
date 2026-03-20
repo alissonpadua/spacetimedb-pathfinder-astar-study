@@ -14,6 +14,9 @@
 - Every connected client sees movement in **real-time** through SpacetimeDB's subscription model
 - The client animates the player **continuously** along the full path (no per-tick pauses) using a sprite sheet
 
+## Demo
+[Online Game](https://spacetimedb-path-finder.pages.dev/)
+
 ## Stack
 
 | Layer | Tech |
