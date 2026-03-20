@@ -43,6 +43,8 @@ pub struct Player {
     pub identity: Identity,
     pub x: u32,
     pub y: u32,
+    pub name: String,
+    pub sprite: String,
 }
 
 /// Full A* path stored for a player (client uses this to show the planned route).
@@ -138,6 +140,8 @@ pub fn identity_connected(ctx: &ReducerContext) {
         identity: ctx.sender(),
         x: 1,
         y: 1,
+        name: String::new(),
+        sprite: String::new(),
     });
     log::info!("Player connected: {:?}", ctx.sender());
 }
@@ -155,6 +159,22 @@ pub fn identity_disconnected(ctx: &ReducerContext) {
     }
 
     log::info!("Player disconnected: {:?}", sender);
+}
+
+// ---------------------------------------------------------------------------
+// Profile reducer
+// ---------------------------------------------------------------------------
+
+#[spacetimedb::reducer]
+pub fn set_player_profile(ctx: &ReducerContext, name: String, sprite: String) -> Result<(), String> {
+    let player = ctx
+        .db
+        .player()
+        .identity()
+        .find(ctx.sender())
+        .ok_or("Player not found")?;
+    ctx.db.player().identity().update(Player { name, sprite, ..player });
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

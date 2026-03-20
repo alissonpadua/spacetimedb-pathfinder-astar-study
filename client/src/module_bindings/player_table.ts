@@ -14,4 +14,6 @@ export default __t.row({
   identity: __t.identity().primaryKey(),
   x: __t.u32(),
   y: __t.u32(),
+  name: __t.string(),
+  sprite: __t.string(),
 });
