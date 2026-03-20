@@ -4,14 +4,27 @@ import { DbConnection, tables } from './module_bindings'
 import GameCanvas from './GameCanvas'
 import CharacterSelect from './CharacterSelect'
 import PlayerList from './PlayerList'
+import Chat from './Chat'
 
-const connectionBuilder = DbConnection.builder()
-  .withUri('http://127.0.0.1:3000')
-  .withDatabaseName('spacetime-pathfinding')
-  .withToken(localStorage.getItem('stdb_token') ?? undefined)
-  .onConnect((_conn, _identity, token) => {
-    localStorage.setItem('stdb_token', token)
-  })
+function buildConnection() {
+  const token = localStorage.getItem('stdb_token') ?? undefined
+  return DbConnection.builder()
+    .withUri('https://maincloud.spacetimedb.com')
+    .withDatabaseName('spacetime-pathfinding')
+    .withToken(token)
+    .onConnect((_conn, _identity, newToken) => {
+      localStorage.setItem('stdb_token', newToken)
+    })
+    .onConnectError((_conn, err) => {
+      // Stale token (e.g. switched from local → maincloud) — clear and reload
+      if (String(err).includes('401') || String(err).includes('Unauthorized')) {
+        localStorage.removeItem('stdb_token')
+        window.location.reload()
+      }
+    })
+}
+
+const connectionBuilder = buildConnection()
 
 function GameLayout() {
   const { identity } = useSpacetimeDB()
@@ -27,6 +40,7 @@ function GameLayout() {
   return (
     <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', justifyContent: 'center', padding: 24 }}>
       {needsProfile && <CharacterSelect onDone={() => setProfileSet(true)} />}
+      <Chat />
       <GameCanvas />
       <PlayerList />
     </div>

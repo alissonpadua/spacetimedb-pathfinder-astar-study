@@ -1,4 +1,4 @@
-use spacetimedb::{ReducerContext, Table, Identity, SpacetimeType, ScheduleAt};
+use spacetimedb::{ReducerContext, Table, Identity, SpacetimeType, ScheduleAt, Timestamp};
 use std::collections::{BinaryHeap, HashMap};
 use std::cmp::Reverse;
 
@@ -53,6 +53,17 @@ pub struct PlayerPath {
     #[primary_key]
     pub player_id: Identity,
     pub path: Vec<Position>,
+}
+
+/// Chat messages sent by players.
+#[spacetimedb::table(accessor = chat_message, public)]
+pub struct ChatMessage {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    pub sender_id: Identity,
+    pub text: String,
+    pub sent_at: Timestamp,
 }
 
 /// Scheduled tick that advances a player one step along their path.
@@ -174,6 +185,25 @@ pub fn set_player_profile(ctx: &ReducerContext, name: String, sprite: String) ->
         .find(ctx.sender())
         .ok_or("Player not found")?;
     ctx.db.player().identity().update(Player { name, sprite, ..player });
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Chat reducer
+// ---------------------------------------------------------------------------
+
+#[spacetimedb::reducer]
+pub fn send_chat(ctx: &ReducerContext, text: String) -> Result<(), String> {
+    let trimmed = text.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Empty message".to_string());
+    }
+    ctx.db.chat_message().insert(ChatMessage {
+        id: 0,
+        sender_id: ctx.sender(),
+        text: trimmed,
+        sent_at: ctx.timestamp,
+    });
     Ok(())
 }
 
