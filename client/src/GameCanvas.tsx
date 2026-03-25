@@ -59,6 +59,10 @@ const DIR_UP    = 3
 
 type PlayerState = { dir: number; prevX: number; prevY: number }
 
+// Pegador (tagger) indicator colors
+const COLOR_TAGGER_BORDER = '#ff3333'
+const COLOR_TAGGER_GLOW   = 'rgba(255, 50, 50, 0.5)'
+
 function drawSprite(
   ctx: CanvasRenderingContext2D,
   sprite: HTMLImageElement | null,
@@ -68,9 +72,22 @@ function drawSprite(
   frame: number,
   isMe: boolean,
   name: string,
+  isTagger: boolean,
 ) {
   const dx = x * TILE_SIZE
   const dy = y * TILE_SIZE
+
+  // Pegador: pulsing red glow border around the tile
+  if (isTagger) {
+    const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 200)
+    ctx.save()
+    ctx.shadowColor = COLOR_TAGGER_GLOW
+    ctx.shadowBlur = 10 * pulse
+    ctx.strokeStyle = COLOR_TAGGER_BORDER
+    ctx.lineWidth = 3
+    ctx.strokeRect(dx + 2, dy + 2, TILE_SIZE - 4, TILE_SIZE - 4)
+    ctx.restore()
+  }
 
   // Shadow ellipse
   ctx.beginPath()
@@ -88,14 +105,16 @@ function drawSprite(
     ctx.fill()
   }
 
-  // Name label above sprite
-  if (name) {
+  // Name label above sprite (pegador gets a red "PEGA!" tag)
+  if (name || isTagger) {
     ctx.font = 'bold 10px monospace'
     ctx.textAlign = 'center'
     ctx.shadowColor = 'rgba(0,0,0,0.9)'
     ctx.shadowBlur = 3
-    ctx.fillStyle = isMe ? '#f5c518' : '#e0e8ff'
-    ctx.fillText(name, dx + TILE_SIZE / 2, dy - 5)
+
+    const label = isTagger ? `${name || '???'} [PEGA!]` : name
+    ctx.fillStyle = isTagger ? COLOR_TAGGER_BORDER : (isMe ? '#f5c518' : '#e0e8ff')
+    ctx.fillText(label, dx + TILE_SIZE / 2, dy - 5)
     ctx.shadowBlur = 0
   }
 }
@@ -273,7 +292,7 @@ export default function GameCanvas() {
           sprite = cache.get(spritePath) ?? null
         }
 
-        drawSprite(ctx, sprite, pos.x, pos.y, dir, frame, isMe, player.name)
+        drawSprite(ctx, sprite, pos.x, pos.y, dir, frame, isMe, player.name, player.isTagger)
       }
     }
 
