@@ -29,6 +29,7 @@ export default function PlayerList() {
                 {displayName}
               </span>
               {isMe && <span style={youBadge}>you</span>}
+              {p.isTagger && <span style={taggerBadge}>pega!</span>}
             </li>
           )
         })}
@@ -112,6 +113,16 @@ const youBadge: React.CSSProperties = {
   borderRadius: 4,
   padding: '1px 5px',
   flexShrink: 0,
+}
+
+const taggerBadge: React.CSSProperties = {
+  fontSize: 9,
+  color: '#ff3333',
+  background: 'rgba(255,50,50,0.15)',
+  borderRadius: 4,
+  padding: '1px 5px',
+  flexShrink: 0,
+  fontWeight: 'bold',
 }
 
 function fallbackDot(isMe: boolean): React.CSSProperties {

@@ -1,6 +1,6 @@
-use spacetimedb::{ReducerContext, Table, Identity, SpacetimeType, ScheduleAt, Timestamp};
-use std::collections::{BinaryHeap, HashMap};
+use spacetimedb::{Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, Timestamp};
 use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
 
 // ---------------------------------------------------------------------------
 // Custom types
@@ -45,6 +45,8 @@ pub struct Player {
     pub y: u32,
     pub name: String,
     pub sprite: String,
+    /// `true` if this player is the current "pegador" (tagger).
+    pub is_tagger: bool,
 }
 
 /// Full A* path stored for a player (client uses this to show the planned route).
@@ -93,28 +95,51 @@ fn is_wall(x: u32, y: u32) -> bool {
     // Interior obstacle blocks
     let obstacles: &[(u32, u32)] = &[
         // Top-left L-shape
-        (3, 2), (4, 2), (5, 2),
+        (3, 2),
+        (4, 2),
+        (5, 2),
         (3, 3),
         (3, 4),
         // Middle vertical bar
-        (8, 2), (8, 3), (8, 4), (8, 5),
+        (8, 2),
+        (8, 3),
+        (8, 4),
+        (8, 5),
         // Middle-right cluster
-        (13, 4), (14, 4), (15, 4),
+        (13, 4),
+        (14, 4),
+        (15, 4),
         (15, 5),
         (15, 6),
         // Bottom-left block
-        (3, 6), (4, 6), (5, 6), (6, 6), (7, 6),
+        (3, 6),
+        (4, 6),
+        (5, 6),
+        (6, 6),
+        (7, 6),
         // Right vertical
-        (16, 8), (16, 9), (16, 10), (16, 11),
+        (16, 8),
+        (16, 9),
+        (16, 10),
+        (16, 11),
         // Center island
-        (9, 9), (10, 9), (11, 9),
+        (9, 9),
+        (10, 9),
+        (11, 9),
         (9, 10),
-        (9, 11), (10, 11), (11, 11),
+        (9, 11),
+        (10, 11),
+        (11, 11),
         // Bottom cluster
-        (5, 13), (6, 13), (7, 13),
-        (12, 14), (13, 14), (14, 14),
+        (5, 13),
+        (6, 13),
+        (7, 13),
+        (12, 14),
+        (13, 14),
+        (14, 14),
         (12, 15),
-        (5, 16), (6, 16),
+        (5, 16),
+        (6, 16),
     ];
     obstacles.contains(&(x, y))
 }
@@ -147,14 +172,23 @@ pub fn init(ctx: &ReducerContext) {
 
 #[spacetimedb::reducer(client_connected)]
 pub fn identity_connected(ctx: &ReducerContext) {
+    // The first player to connect becomes the pegador (tagger).
+    let any_tagger_exists = ctx.db.player().iter().any(|p| p.is_tagger);
+    let is_tagger = !any_tagger_exists;
+
     ctx.db.player().insert(Player {
         identity: ctx.sender(),
         x: 1,
         y: 1,
         name: String::new(),
         sprite: String::new(),
+        is_tagger,
     });
-    log::info!("Player connected: {:?}", ctx.sender());
+    log::info!(
+        "Player connected: {:?} (tagger={})",
+        ctx.sender(),
+        is_tagger
+    );
 }
 
 #[spacetimedb::reducer(client_disconnected)]
@@ -162,11 +196,31 @@ pub fn identity_disconnected(ctx: &ReducerContext) {
     let sender = ctx.sender();
     cancel_player_ticks(ctx, sender);
 
+    // Check if the disconnecting player was the tagger.
+    let was_tagger = ctx
+        .db
+        .player()
+        .identity()
+        .find(sender)
+        .map(|p| p.is_tagger)
+        .unwrap_or(false);
+
     if ctx.db.player_path().player_id().find(sender).is_some() {
         ctx.db.player_path().player_id().delete(sender);
     }
     if ctx.db.player().identity().find(sender).is_some() {
         ctx.db.player().identity().delete(sender);
+    }
+
+    // If the tagger left, assign the role to the first remaining player.
+    if was_tagger {
+        if let Some(next) = ctx.db.player().iter().next() {
+            ctx.db.player().identity().update(Player {
+                is_tagger: true,
+                ..next
+            });
+            log::info!("Tagger left — new pegador: {:?}", ctx.sender());
+        }
     }
 
     log::info!("Player disconnected: {:?}", sender);
@@ -177,14 +231,22 @@ pub fn identity_disconnected(ctx: &ReducerContext) {
 // ---------------------------------------------------------------------------
 
 #[spacetimedb::reducer]
-pub fn set_player_profile(ctx: &ReducerContext, name: String, sprite: String) -> Result<(), String> {
+pub fn set_player_profile(
+    ctx: &ReducerContext,
+    name: String,
+    sprite: String,
+) -> Result<(), String> {
     let player = ctx
         .db
         .player()
         .identity()
         .find(ctx.sender())
         .ok_or("Player not found")?;
-    ctx.db.player().identity().update(Player { name, sprite, ..player });
+    ctx.db.player().identity().update(Player {
+        name,
+        sprite,
+        ..player
+    });
     Ok(())
 }
 
@@ -237,8 +299,7 @@ pub fn move_player_to(ctx: &ReducerContext, target_x: u32, target_y: u32) -> Res
         return Err("Target tile is not walkable".to_string());
     }
 
-    let path = astar(&grid, player.x, player.y, target_x, target_y)
-        .ok_or("No path found")?;
+    let path = astar(&grid, player.x, player.y, target_x, target_y).ok_or("No path found")?;
 
     if path.is_empty() {
         return Ok(()); // already there
@@ -269,7 +330,12 @@ pub fn move_player_to(ctx: &ReducerContext, target_x: u32, target_y: u32) -> Res
         step_index: 0,
     });
 
-    log::info!("Path found: {} steps to ({},{})", path.len(), target_x, target_y);
+    log::info!(
+        "Path found: {} steps to ({},{})",
+        path.len(),
+        target_x,
+        target_y
+    );
     Ok(())
 }
 
@@ -302,6 +368,9 @@ pub fn advance_player_movement(ctx: &ReducerContext, job: MoveTick) -> Result<()
         });
     }
 
+    // --- Pique-pega: check for tag collision ---
+    check_tag_collision(ctx, job.player_id);
+
     // Schedule next step or clean up
     if step + 1 < player_path.path.len() {
         let next_tick = ctx.timestamp + std::time::Duration::from_millis(200);
@@ -316,6 +385,73 @@ pub fn advance_player_movement(ctx: &ReducerContext, job: MoveTick) -> Result<()
     }
 
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Pique-pega: tag collision detection
+// ---------------------------------------------------------------------------
+
+/// After a player moves, check if the tagger is on the same tile as any other
+/// player. If so, the tagged player becomes the new pegador.
+fn check_tag_collision(ctx: &ReducerContext, moved_player_id: Identity) {
+    let moved = match ctx.db.player().identity().find(moved_player_id) {
+        Some(p) => p,
+        None => return,
+    };
+
+    // Collect all players on the same tile as the moved player.
+    let colocated: Vec<Player> = ctx
+        .db
+        .player()
+        .iter()
+        .filter(|p| p.x == moved.x && p.y == moved.y && p.identity != moved.identity)
+        .collect();
+
+    if colocated.is_empty() {
+        return;
+    }
+
+    if moved.is_tagger {
+        // The tagger moved onto someone else's tile → tag the first one found.
+        let tagged = &colocated[0];
+        // Remove tagger status from the current pegador.
+        let current_tagger = ctx.db.player().identity().find(moved.identity).unwrap();
+        ctx.db.player().identity().update(Player {
+            is_tagger: false,
+            ..current_tagger
+        });
+        // Assign tagger to the tagged player.
+        let victim = ctx.db.player().identity().find(tagged.identity).unwrap();
+        ctx.db.player().identity().update(Player {
+            is_tagger: true,
+            ..victim
+        });
+        log::info!("TAG! {:?} tagged {:?}", moved.identity, tagged.identity);
+    } else {
+        // A non-tagger moved onto the tagger's tile → they get tagged.
+        for other in &colocated {
+            if other.is_tagger {
+                // Remove tagger from old pegador.
+                let old_tagger = ctx.db.player().identity().find(other.identity).unwrap();
+                ctx.db.player().identity().update(Player {
+                    is_tagger: false,
+                    ..old_tagger
+                });
+                // The moved player becomes the new pegador.
+                let new_tagger = ctx.db.player().identity().find(moved.identity).unwrap();
+                ctx.db.player().identity().update(Player {
+                    is_tagger: true,
+                    ..new_tagger
+                });
+                log::info!(
+                    "TAG! {:?} ran into pegador {:?}",
+                    moved.identity,
+                    other.identity
+                );
+                break;
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -359,7 +495,11 @@ fn astar(
     let mut came_from: HashMap<(u32, u32), (u32, u32)> = HashMap::new();
 
     g_score.insert((start_x, start_y), 0);
-    open.push((Reverse(heuristic(start_x, start_y, goal_x, goal_y)), start_x, start_y));
+    open.push((
+        Reverse(heuristic(start_x, start_y, goal_x, goal_y)),
+        start_x,
+        start_y,
+    ));
 
     let directions: [(i32, i32); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
 

@@ -16,4 +16,5 @@ export default __t.row({
   y: __t.u32(),
   name: __t.string(),
   sprite: __t.string(),
+  isTagger: __t.bool().name("is_tagger"),
 });

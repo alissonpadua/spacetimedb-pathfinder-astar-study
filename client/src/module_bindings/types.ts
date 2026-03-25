@@ -47,6 +47,7 @@ export const Player = __t.object("Player", {
   y: __t.u32(),
   name: __t.string(),
   sprite: __t.string(),
+  isTagger: __t.bool(),
 });
 export type Player = __Infer<typeof Player>;
 
